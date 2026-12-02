@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StreamPulse 24×7</title>
+<style>
+  :root{--bg:#0f1218;--card:#181d26;--fg:#e6e9ef;--mute:#8a93a6;--ok:#2ecc71;--warn:#f1c40f;--bad:#e74c3c}
+  *{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+  header{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid #252b36}
+  h1{font-size:18px;margin:0}.pill{padding:4px 12px;border-radius:999px;font-weight:600;background:#333}
+  .OK{background:var(--ok);color:#000}.DEGRADED{background:var(--warn);color:#000}
+  .DOWN,.STALE,.NO_DATA,.ERR{background:var(--bad)}
+  main{padding:24px;display:grid;gap:16px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+  .tile{background:var(--card);border-radius:8px;padding:12px}.tile b{display:block;font-size:22px}
+  .tile span{color:var(--mute);font-size:12px}
+  .card{background:var(--card);border-radius:8px;padding:12px;overflow:auto}
+  svg{width:100%;height:80px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #252b36}th{color:var(--mute);font-weight:500}
+  .muted{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>StreamPulse 24×7</h1><span id="status" class="pill">…</span><span id="upd" class="muted"></span></header>
+<main>
+  <div class="tiles" id="tiles"></div>
+  <div class="card"><span class="muted">Brightness (white) · Motion×1000 (green) · last 60 events</span>
+    <svg id="spark" viewBox="0 0 600 80" preserveAspectRatio="none">
+      <polyline id="pb" fill="none" stroke="#e6e9ef" stroke-width="1.5"/>
+      <polyline id="pm" fill="none" stroke="#2ecc71" stroke-width="1.5"/></svg></div>
+  <div class="card"><table><thead><tr><th>Seq</th><th>Time (UTC)</th><th>Stream</th><th>Bright</th>
+    <th>Motion</th><th>Audio dB</th><th>Flags</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmtUp = s => { s = Math.floor(s); return `${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m ${s%60}s`; };
+const pts = (vals, max) => vals.map((v,i) => `${i*600/Math.max(vals.length-1,1)},${80-Math.min(v,max)/max*78}`).join(" ");
+async function get(url){ const r = await fetch(url); return r.json(); }
+async function tick(){
+  try{
+    const [h, ev, st] = await Promise.all([get("/api/health"), get("/api/events?limit=60"), get("/api/stats")]);
+    $("status").textContent = h.status; $("status").className = "pill " + h.status;
+    const tiles = {"Uptime": h.uptime_s!=null ? fmtUp(h.uptime_s) : "–", "Availability": h.availability!=null ? (h.availability*100).toFixed(2)+"%" : "–",
+      "Frames OK": h.frames_ok ?? "–", "Errors": h.errors ?? "–", "Reconnects": h.reconnects ?? "–",
+      "Scene changes": st.scene_changes, "Black frames": st.black_frames, "Silent frames": st.silent_frames};
+    $("tiles").innerHTML = Object.entries(tiles).map(([k,v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join("");
+    const chron = ev.slice().reverse();
+    $("pb").setAttribute("points", pts(chron.map(e => e.brightness), 255));
+    $("pm").setAttribute("points", pts(chron.map(e => e.motion*1000), 50));
+    $("rows").innerHTML = ev.slice(0,25).map(e => `<tr><td>${e.seq}</td><td>${e.ts.slice(11,23)}</td><td>${e.stream_id}</td>
+      <td>${e.brightness}</td><td>${e.motion}</td><td>${e.audio_rms_db ?? "–"}</td>
+      <td>${[e.scene_change&&"CUT", e.black&&"BLACK", e.silent&&"SILENT"].filter(Boolean).join(" ")}</td>
+      <td><span class="pill ${e.status}">${e.status}</span></td></tr>`).join("");
+    $("upd").textContent = "updated " + new Date().toLocaleTimeString();
+  }catch(err){ $("status").textContent = "API UNREACHABLE"; $("status").className = "pill ERR"; }
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

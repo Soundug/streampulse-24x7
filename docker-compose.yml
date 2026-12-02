@@ -1,0 +1,10 @@
+services:
+  streampulse:
+    build: .
+    image: streampulse:latest
+    ports: ["8080:8080"]
+    command: ["python", "-m", "streampulse.app", "--host", "0.0.0.0", "--fps", "10", "--fail-rate", "0.02"]
+    volumes: ["sp-data:/app/out"]
+    restart: unless-stopped
+volumes:
+  sp-data:
