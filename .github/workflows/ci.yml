@@ -1,34 +1,59 @@
 name: CI
+
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: true
       matrix:
-        python: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12"]
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest -q
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies and project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run unit and integration tests
+        run: pytest -v
 
   docker:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t streampulse:ci .
-      - name: Smoke test container
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and start stack
+        run: docker compose up -d --build
+
+      - name: Smoke-test health and XML feed endpoints
         run: |
-          docker run -d --name sp -p 8080:8080 streampulse:ci
-          python3 scripts/sp.py health --retries 15
-          curl -fsS http://127.0.0.1:8080/feed.xml?limit=3
-      - if: always()
-        run: docker logs sp || true
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/api/health
+          curl -fsS http://127.0.0.1:8080/feed.xml | head -n 20
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
