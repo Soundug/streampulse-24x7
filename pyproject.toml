@@ -1,14 +1,21 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "streampulse-24x7"
 version = "0.1.0"
+description = "24x7 real-time multimedia feed and monitoring prototype"
 requires-python = ">=3.11"
 dependencies = [
     "numpy",
     "opencv-python-headless",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
 ]
 
 [tool.setuptools.packages.find]
