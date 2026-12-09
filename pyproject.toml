@@ -1,14 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "streampulse"
-version = "0.3.0"
+name = "streampulse-24x7"
+version = "0.1.0"
 requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+]
 
-[tool.ruff]
-line-length = 120
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B"]
-ignore = ["E701"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+[tool.setuptools.packages.find]
+include = ["streampulse*"]
